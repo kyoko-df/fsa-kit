@@ -1,0 +1,35 @@
+# Rust
+/target/
+**/*.rs.bk
+*.pdb
+Cargo.lock
+
+# Build outputs
+/dist/
+
+# Rust-specific temporary files
+*.orig
+*.rej
+
+# IDE
+.vscode/
+.idea/
+
+# AI Agent directories
+.claude/
+.codex/
+*.swp
+*.swo
+.DS_Store
+
+# Project specific
+*.log
+.env
+.env.local
+
+# Spec Kit-specific files
+.genreleases/
+*.zip
+*.tar.gz
+sdd-*/
+release/

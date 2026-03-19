@@ -1,0 +1,32 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "version": "1.0",
+  "description": "FSA Kit paradigm configuration file - defines available development paradigms",
+  "paradigms": {
+    "none": {
+      "name": "No Development Paradigm",
+      "description": "Free-form development mode without a specific workflow",
+      "applicable_to": ["frontend", "backend"],
+      "output_files": [],
+      "template_path": null,
+      "commands": []
+    }
+  },
+  "custom_paradigms_dir": "templates/paradigms",
+  "instructions": {
+    "adding_custom_paradigm": [
+      "1. Add a new paradigm definition under the 'paradigms' object",
+      "2. Create template files under templates/<paradigm-name>/",
+      "3. Template files should include paradigm.md (main template) and optional config.json",
+      "4. Run fsa init to automatically detect and load custom paradigms"
+    ],
+    "paradigm_definition_fields": {
+      "name": "Display name of the paradigm",
+      "description": "Paradigm description",
+      "applicable_to": "Applicable project type array: frontend, backend, or both",
+      "output_files": "List of generated output files",
+      "template_path": "Template file path (relative to templates directory)",
+      "commands": "Supported command list for this paradigm"
+    }
+  }
+}

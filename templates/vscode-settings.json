@@ -1,0 +1,10 @@
+{
+    "chat.promptFilesRecommendations": {
+        "fsa.analyze": true,
+        "fsa.clarify": true
+    },
+    "chat.tools.terminal.autoApprove": {
+        ".fsa/scripts/": true
+    }
+}
+

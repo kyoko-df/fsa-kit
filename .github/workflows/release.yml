@@ -1,0 +1,134 @@
+name: Release
+
+on:
+  push:
+    tags:
+      - "v*"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  build:
+    name: Build (${{ matrix.platform }})
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: ubuntu-latest
+            platform: linux
+            archive_ext: tar.gz
+            shell: bash
+          - os: macos-latest
+            platform: macos
+            archive_ext: tar.gz
+            shell: bash
+          - os: windows-latest
+            platform: windows
+            archive_ext: zip
+            shell: pwsh
+    defaults:
+      run:
+        shell: ${{ matrix.shell }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Setup Rust
+        uses: dtolnay/rust-toolchain@stable
+
+      - name: Rust cache
+        uses: Swatinem/rust-cache@v2
+
+      - name: Build release
+        run: cargo build --release
+
+      - name: Run tests
+        run: cargo test
+
+      - name: Package (Unix)
+        if: matrix.platform != 'windows'
+        run: |
+          set -euo pipefail
+          TAG="${GITHUB_REF_NAME}"
+          VERSION="${TAG#v}"
+          ARCH="$(uname -m)"
+          if [ "${ARCH}" = "aarch64" ]; then ARCH="arm64"; fi
+          if [ "${ARCH}" = "x86_64" ]; then ARCH="x86_64"; fi
+          if [ "${ARCH}" = "arm64" ]; then ARCH="arm64"; fi
+          if [ "${ARCH}" != "x86_64" ] && [ "${ARCH}" != "arm64" ]; then
+            echo "Unsupported arch: ${ARCH}"
+            exit 1
+          fi
+          OUT="fsa-kit-${VERSION}-${{ matrix.platform }}-${ARCH}.tar.gz"
+          STAGING="$(mktemp -d)"
+          cp target/release/fsa "${STAGING}/fsa"
+          cp README.md "${STAGING}/README.md" 2>/dev/null || true
+          cp LICENSE "${STAGING}/LICENSE" 2>/dev/null || true
+          tar -C "${STAGING}" -czf "${OUT}" .
+          rm -rf "${STAGING}"
+
+      - name: Package (Windows)
+        if: matrix.platform == 'windows'
+        run: |
+          $tag = $env:GITHUB_REF_NAME
+          $version = $tag -replace '^v',''
+          $arch = $env:PROCESSOR_ARCHITECTURE
+          if ($arch -eq 'AMD64') { $arch = 'x86_64' }
+          $out = "fsa-kit-$version-${{ matrix.platform }}-$arch.zip"
+          $staging = New-Item -ItemType Directory -Force -Path (Join-Path $env:RUNNER_TEMP "staging")
+          Copy-Item -Path "target/release/fsa.exe" -Destination (Join-Path $staging.FullName "fsa.exe")
+          if (Test-Path "README.md") { Copy-Item "README.md" (Join-Path $staging.FullName "README.md") }
+          if (Test-Path "LICENSE") { Copy-Item "LICENSE" (Join-Path $staging.FullName "LICENSE") }
+          Compress-Archive -Path (Join-Path $staging.FullName '*') -DestinationPath $out -Force
+
+      - name: Upload artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: fsa-kit-${{ matrix.platform }}
+          path: |
+            fsa-kit-*
+          if-no-files-found: error
+
+  templates:
+    name: Templates
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Build template packages
+        run: |
+          set -euo pipefail
+          TAG="${GITHUB_REF_NAME}"
+          VERSION="${TAG#v}"
+          chmod +x ./build/build-templates.sh
+          ./build/build-templates.sh "v${VERSION}"
+
+      - name: Upload templates artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: fsa-templates
+          path: .genreleases/*.zip
+          if-no-files-found: error
+
+  release:
+    name: Publish Release
+    runs-on: ubuntu-latest
+    needs: [build, templates]
+    steps:
+      - name: Download artifacts
+        uses: actions/download-artifact@v4
+        with:
+          path: dist
+
+      - name: Publish GitHub Release
+        uses: softprops/action-gh-release@v2
+        with:
+          files: |
+            dist/**/fsa-kit-*
+            dist/**/fsa-template-*.zip

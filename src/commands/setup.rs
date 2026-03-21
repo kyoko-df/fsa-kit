@@ -1,6 +1,8 @@
 use crate::{banner, step_tracker::StepTracker, utils};
 use colored::*;
+use std::path::PathBuf;
 use std::path::Path;
+use std::process::Command;
 
 pub async fn run(
     frontend_dir: Option<String>,
@@ -73,106 +75,152 @@ pub async fn run(
 }
 
 /// Check system requirements
-fn check_system_requirements(tracker: &mut StepTracker) -> Result<(), Box<dyn std::error::Error>> {
-    // TODO: Implement system requirement checks
-    // - Check OS type and version
-    // - Check available disk space
-    // - Check memory size
+fn check_system_requirements(_tracker: &mut StepTracker) -> Result<(), Box<dyn std::error::Error>> {
     println!("  {} Checking system requirements...", "→".cyan());
 
-    // TODO: Check operating system
     println!(
         "    {} Operating System: {}",
         "✓".green(),
         std::env::consts::OS
     );
 
-    // TODO: Check disk space
-    println!("    {} Disk space: sufficient", "✓".green());
+    let writable = std::fs::OpenOptions::new()
+        .write(true)
+        .create(true)
+        .truncate(true)
+        .open(".fsa_setup_write_check.tmp")
+        .map(|_| {
+            let _ = std::fs::remove_file(".fsa_setup_write_check.tmp");
+            true
+        })
+        .unwrap_or(false);
+    if writable {
+        println!("    {} Workspace write permission: OK", "✓".green());
+    } else {
+        println!("    {} Workspace write permission: failed", "⚠".yellow());
+    }
 
-    // TODO: Check memory
-    println!("    {} Memory: sufficient", "✓".green());
+    if utils::check_tool("df") {
+        if let Some(df_line) = command_output("df", &["-h", "."])
+            .and_then(|out| out.lines().nth(1).map(|s| s.to_string()))
+        {
+            println!("    {} Disk status: {}", "✓".green(), df_line.trim());
+        } else {
+            println!("    {} Disk status: unable to read", "ℹ".blue());
+        }
+    } else {
+        println!("    {} Disk status: 'df' unavailable", "ℹ".blue());
+    }
+
+    if utils::check_tool("sysctl") {
+        let mem = command_output("sysctl", &["-n", "hw.memsize"]);
+        if let Some(mem_bytes) = mem.and_then(|v| v.trim().parse::<u64>().ok()) {
+            let gib = mem_bytes as f64 / 1024_f64 / 1024_f64 / 1024_f64;
+            println!("    {} Memory: {:.1} GiB", "✓".green(), gib);
+        } else {
+            println!("    {} Memory: unable to read", "ℹ".blue());
+        }
+    } else {
+        println!("    {} Memory check skipped", "ℹ".blue());
+    }
 
     Ok(())
 }
 
 /// Check Git
-fn check_git(tracker: &mut StepTracker) -> Result<(), Box<dyn std::error::Error>> {
-    // TODO: Implement Git checks
-    // - Check whether Git is installed
-    // - Check Git version
-    // - Check Git configuration (user.name, user.email)
-    // - Check default branch configuration
+fn check_git(_tracker: &mut StepTracker) -> Result<(), Box<dyn std::error::Error>> {
     println!("  {} Checking Git...", "→".cyan());
 
-    // TODO: Check Git
     if utils::check_tool("git") {
-        println!("    {} Git is installed", "✓".green());
-        // TODO: Get version
-        // git --version
+        let version = command_output("git", &["--version"]).unwrap_or_else(|| "unknown".to_string());
+        println!("    {} {}", "✓".green(), version.trim());
     } else {
         println!("    {} Git not found", "⚠".yellow());
         println!("    {} Install from: https://git-scm.com/", "→".cyan());
+        return Ok(());
     }
 
-    // TODO: Check Git configuration
-    println!("    {} Checking Git configuration...", "→".cyan());
-    // git config --global user.name
-    // git config --global user.email
-    // git config --global init.defaultBranch
+    let user_name = command_output("git", &["config", "--global", "--get", "user.name"])
+        .unwrap_or_default();
+    let user_email = command_output("git", &["config", "--global", "--get", "user.email"])
+        .unwrap_or_default();
+    let default_branch = command_output("git", &["config", "--global", "--get", "init.defaultBranch"])
+        .unwrap_or_default();
+
+    if user_name.trim().is_empty() {
+        println!("    {} git user.name is not set", "⚠".yellow());
+    } else {
+        println!("    {} git user.name: {}", "✓".green(), user_name.trim());
+    }
+
+    if user_email.trim().is_empty() {
+        println!("    {} git user.email is not set", "⚠".yellow());
+    } else {
+        println!("    {} git user.email: {}", "✓".green(), user_email.trim());
+    }
+
+    if default_branch.trim().is_empty() {
+        println!("    {} git init.defaultBranch is not set", "ℹ".blue());
+    } else {
+        println!(
+            "    {} git init.defaultBranch: {}",
+            "✓".green(),
+            default_branch.trim()
+        );
+    }
 
     Ok(())
 }
 
 /// Check Node.js
-fn check_nodejs(tracker: &mut StepTracker) -> Result<(), Box<dyn std::error::Error>> {
-    // TODO: Implement Node.js checks
-    // - Check whether Node.js is installed
-    // - Check Node.js version
-    // - Check npm/yarn/pnpm
-    // - Check npm configuration (registry)
+fn check_nodejs(_tracker: &mut StepTracker) -> Result<(), Box<dyn std::error::Error>> {
     println!("  {} Checking Node.js...", "→".cyan());
 
-    // TODO: Check Node.js
     if utils::check_tool("node") {
-        println!("    {} Node.js is installed", "✓".green());
-        // TODO: Get version
-        // node --version
+        let version = command_output("node", &["--version"]).unwrap_or_else(|| "unknown".to_string());
+        println!("    {} Node.js {}", "✓".green(), version.trim());
     } else {
         println!("    {} Node.js not found", "⚠".yellow());
         println!("    {} Install from: https://nodejs.org/", "→".cyan());
     }
 
-    // TODO: Check package managers
     if utils::check_tool("npm") {
-        println!("    {} npm is available", "✓".green());
-        // TODO: Get version
-        // npm --version
-    }
-    if utils::check_tool("yarn") {
-        println!("    {} yarn is available", "✓".green());
-    }
-    if utils::check_tool("pnpm") {
-        println!("    {} pnpm is available", "✓".green());
+        let npm_version = command_output("npm", &["--version"]).unwrap_or_else(|| "unknown".to_string());
+        println!("    {} npm {}", "✓".green(), npm_version.trim());
+        let registry = command_output("npm", &["config", "get", "registry"]).unwrap_or_default();
+        if registry.trim().is_empty() {
+            println!("    {} npm registry: unavailable", "ℹ".blue());
+        } else {
+            println!("    {} npm registry: {}", "✓".green(), registry.trim());
+        }
+    } else {
+        println!("    {} npm not found", "ℹ".blue());
     }
 
-    // TODO: Check npm configuration
-    // npm config get registry
+    if utils::check_tool("yarn") {
+        let yarn_version = command_output("yarn", &["--version"]).unwrap_or_else(|| "unknown".to_string());
+        println!("    {} yarn {}", "✓".green(), yarn_version.trim());
+    } else {
+        println!("    {} yarn not found", "ℹ".blue());
+    }
+
+    if utils::check_tool("pnpm") {
+        let pnpm_version = command_output("pnpm", &["--version"]).unwrap_or_else(|| "unknown".to_string());
+        println!("    {} pnpm {}", "✓".green(), pnpm_version.trim());
+    } else {
+        println!("    {} pnpm not found", "ℹ".blue());
+    }
 
     Ok(())
 }
 
 /// Check AI tools
-fn check_ai_tools(tracker: &mut StepTracker) -> Result<(), Box<dyn std::error::Error>> {
-    // TODO: Implement AI tool checks
-    // - Check Claude Code CLI
-    // - Check MCP configuration
+fn check_ai_tools(_tracker: &mut StepTracker) -> Result<(), Box<dyn std::error::Error>> {
     println!("  {} Checking AI tools...", "→".cyan());
 
-    // TODO: Check Claude
     if utils::check_tool("claude") {
-        println!("    {} Claude Code is available", "✓".green());
-        // TODO: Get version
+        let version = command_output("claude", &["--version"]).unwrap_or_else(|| "available".to_string());
+        println!("    {} Claude Code: {}", "✓".green(), version.trim());
     } else {
         println!("    {} Claude Code not found", "ℹ".blue());
         println!(
@@ -181,98 +229,87 @@ fn check_ai_tools(tracker: &mut StepTracker) -> Result<(), Box<dyn std::error::E
         );
     }
 
-    // TODO: Check MCP configuration
-    // Check .mcp.json file
-    // Check whether uvx is installed (for MCP)
+    if utils::check_tool("codex") {
+        let version = command_output("codex", &["--version"]).unwrap_or_else(|| "available".to_string());
+        println!("    {} Codex: {}", "✓".green(), version.trim());
+    } else {
+        println!("    {} Codex not found", "ℹ".blue());
+    }
+
+    let mcp_path = Path::new(".mcp.json");
+    if mcp_path.exists() {
+        println!("    {} Found .mcp.json", "✓".green());
+    } else {
+        println!("    {} .mcp.json not found", "ℹ".blue());
+    }
+
+    if utils::check_tool("uvx") {
+        println!("    {} uvx is available", "✓".green());
+    } else {
+        println!("    {} uvx not found", "ℹ".blue());
+    }
 
     Ok(())
 }
 
 /// Check project structure
 fn check_project_structure(
-    tracker: &mut StepTracker,
+    _tracker: &mut StepTracker,
     frontend_dir: Option<&str>,
     backend_dir: Option<&str>,
 ) -> Result<(), Box<dyn std::error::Error>> {
-    // TODO: Implement project structure checks
-    // - Check frontend directory structure
-    // - Check backend directory structure
-    // - Check .fsa directory
-    // - Check config files
     println!("  {} Checking project structure...", "→".cyan());
 
-    // TODO: Check frontend directories
     if let Some(dir) = frontend_dir {
-        println!("    {} Frontend directory: {}", "→".cyan(), dir);
-        let frontend_path = Path::new(dir);
-        if frontend_path.exists() {
-            println!("      {} Directory exists", "✓".green());
-            // TODO: Check package.json
-            // TODO: Check .fsa directory
-            // TODO: Check AI assistant config directory (.claude)
-        } else {
-            println!("      {} Directory not found", "⚠".yellow());
-        }
+        inspect_project_dir("Frontend", dir);
     }
 
-    // TODO: Check backend directories
     if let Some(dir) = backend_dir {
-        println!("    {} Backend directory: {}", "→".cyan(), dir);
-        let backend_path = Path::new(dir);
-        if backend_path.exists() {
-            println!("      {} Directory exists", "✓".green());
-            // TODO: Check project config files (Cargo.toml, package.json, etc.)
-            // TODO: Check .fsa directory
-            // TODO: Check AI assistant config directory
-        } else {
-            println!("      {} Directory not found", "⚠".yellow());
-        }
+        inspect_project_dir("Backend", dir);
     }
 
-    // TODO: If no directory is specified, check current directory
     if frontend_dir.is_none() && backend_dir.is_none() {
-        println!("    {} Checking current directory...", "→".cyan());
-        let fsa_dir = Path::new(".fsa");
-        if fsa_dir.exists() {
-            println!("      {} FSA project structure found", "✓".green());
-        } else {
-            println!("      {} Not in an FSA project directory", "ℹ".blue());
-            println!("      {} Run 'fsa init' to initialize", "→".cyan());
-        }
+        inspect_project_dir("Current", ".");
     }
 
     Ok(())
 }
 
 /// Verify configuration
-fn verify_configuration(tracker: &mut StepTracker) -> Result<(), Box<dyn std::error::Error>> {
-    // TODO: Implement configuration verification
-    // - Verify FSA Kit configuration
-    // - Verify AI assistant configuration
-    // - Verify project configuration
-    // - Generate environment report
+fn verify_configuration(_tracker: &mut StepTracker) -> Result<(), Box<dyn std::error::Error>> {
     println!("  {} Verifying configuration...", "→".cyan());
 
-    // TODO: Verify Git configuration
     if utils::check_tool("git") {
-        println!("    {} Git: OK", "✓".green());
+        let has_name = command_output("git", &["config", "--global", "--get", "user.name"])
+            .map(|v| !v.trim().is_empty())
+            .unwrap_or(false);
+        let has_email = command_output("git", &["config", "--global", "--get", "user.email"])
+            .map(|v| !v.trim().is_empty())
+            .unwrap_or(false);
+        if has_name && has_email {
+            println!("    {} Git identity: OK", "✓".green());
+        } else {
+            println!("    {} Git identity: incomplete", "⚠".yellow());
+        }
     }
 
-    // TODO: Verify Node.js configuration
     if utils::check_tool("node") {
-        println!("    {} Node.js: OK", "✓".green());
+        println!("    {} Node.js runtime: OK", "✓".green());
     }
 
-    // TODO: Verify AI tools configuration
-    let has_ai_tool = utils::check_tool("claude");
+    let has_ai_tool = utils::check_tool("claude") || utils::check_tool("codex");
     if has_ai_tool {
-        println!("    {} AI tools: OK", "✓".green());
+        println!("    {} AI tools: at least one available", "✓".green());
     } else {
         println!("    {} AI tools: Not configured", "ℹ".blue());
     }
 
-    // TODO: Generate environment report
-    // Could generate an environment-report.md file
+    let fsa_project_info = Path::new(".fsa").join("project-info.json");
+    if fsa_project_info.exists() {
+        println!("    {} .fsa/project-info.json: found", "✓".green());
+    } else {
+        println!("    {} .fsa/project-info.json: not found", "ℹ".blue());
+    }
 
     Ok(())
 }
@@ -316,4 +353,78 @@ fn show_next_steps(frontend_dir: Option<&str>, backend_dir: Option<&str>) {
     println!("  🎨 Workflow: ./docs/workflow-simple.md");
     println!("  📋 Commands: Run 'fsa --help'");
     println!();
+}
+
+fn command_output(command: &str, args: &[&str]) -> Option<String> {
+    let output = Command::new(command).args(args).output().ok()?;
+    if !output.status.success() {
+        return None;
+    }
+    let stdout = String::from_utf8_lossy(&output.stdout).trim().to_string();
+    if stdout.is_empty() {
+        return None;
+    }
+    Some(stdout)
+}
+
+fn inspect_project_dir(label: &str, dir: &str) {
+    println!("    {} {} directory: {}", "→".cyan(), label, dir);
+    let path = PathBuf::from(dir);
+    if !path.exists() {
+        println!("      {} Directory not found", "⚠".yellow());
+        return;
+    }
+
+    if !path.is_dir() {
+        println!("      {} Path is not a directory", "⚠".yellow());
+        return;
+    }
+
+    println!("      {} Directory exists", "✓".green());
+
+    let manifests = [
+        "package.json",
+        "Cargo.toml",
+        "go.mod",
+        "pyproject.toml",
+        "pom.xml",
+    ];
+
+    let found_manifests: Vec<&str> = manifests
+        .iter()
+        .copied()
+        .filter(|name| path.join(name).exists())
+        .collect();
+
+    if found_manifests.is_empty() {
+        println!("      {} Build manifest: not found", "ℹ".blue());
+    } else {
+        println!(
+            "      {} Build manifests: {}",
+            "✓".green(),
+            found_manifests.join(", ")
+        );
+    }
+
+    if path.join(".fsa").exists() {
+        println!("      {} .fsa directory found", "✓".green());
+    } else {
+        println!("      {} .fsa directory not found", "ℹ".blue());
+    }
+
+    let agent_dirs = [".claude", ".codex"];
+    let found_agents: Vec<&str> = agent_dirs
+        .iter()
+        .copied()
+        .filter(|name| path.join(name).exists())
+        .collect();
+    if found_agents.is_empty() {
+        println!("      {} Agent config directory not found", "ℹ".blue());
+    } else {
+        println!(
+            "      {} Agent config directories: {}",
+            "✓".green(),
+            found_agents.join(", ")
+        );
+    }
 }

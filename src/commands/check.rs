@@ -1,6 +1,6 @@
 use crate::{
     banner,
-    step_tracker::{StepStatus, StepTracker},
+    step_tracker::StepTracker,
     utils,
 };
 use colored::*;
@@ -53,22 +53,59 @@ pub async fn run() -> Result<(), Box<dyn std::error::Error>> {
         println!("{}", "Tip: Install an AI assistant for the best experience".dimmed());
     }
 
-    // Check for project structure and technical solution
     println!();
     println!("{}", "Checking project structure...".bold());
 
     let fsa_dir = Path::new(".fsa");
     let analysis_dir = fsa_dir.join("analysis");
     let technical_solution = analysis_dir.join("technical-solution.md");
+    let expected_analysis_docs = [
+        "requirements.md",
+        "01-requirement-split.md",
+        "02-reference-code.md",
+        "03-implementation-summary.md",
+        "analysis-report.md",
+    ];
 
     if fsa_dir.exists() {
         println!("{} {}", "✓".green(), "Found FSA project structure");
-
-        if technical_solution.exists() {
-            println!("{} {}", "✓".green(), "Found technical solution document");
+        if !analysis_dir.exists() {
+            println!("{} {}", "ℹ".yellow(), "Analysis directory not found");
+            println!("  {}", "Run /analyze to generate analysis documents".dimmed());
         } else {
-            println!("{} {}", "ℹ".yellow(), "Technical solution document not generated yet");
-            println!("  {}", "Run /analyze to generate a technical solution".dimmed());
+            let found_docs: Vec<&str> = expected_analysis_docs
+                .iter()
+                .copied()
+                .filter(|name| analysis_dir.join(name).exists())
+                .collect();
+            let missing_docs: Vec<&str> = expected_analysis_docs
+                .iter()
+                .copied()
+                .filter(|name| !analysis_dir.join(name).exists())
+                .collect();
+
+            if found_docs.is_empty() {
+                println!("{} {}", "ℹ".yellow(), "No analysis documents generated yet");
+                println!("  {}", "Run /analyze to generate analysis documents".dimmed());
+            } else {
+                println!(
+                    "{} Found analysis documents: {}",
+                    "✓".green(),
+                    found_docs.join(", ")
+                );
+            }
+
+            if !missing_docs.is_empty() {
+                println!(
+                    "{} Missing analysis documents: {}",
+                    "ℹ".yellow(),
+                    missing_docs.join(", ")
+                );
+            }
+
+            if technical_solution.exists() {
+                println!("{} {}", "✓".green(), "Found legacy technical-solution.md");
+            }
         }
     } else {
         println!("{} {}", "ℹ".yellow(), "Not in an FSA project directory");
